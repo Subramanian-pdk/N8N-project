@@ -1,0 +1,290 @@
+{
+  "name": "AI Fitness Code",
+  "nodes": [
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        -400,
+        16
+      ],
+      "id": "28f18d62-ce70-4da1-864e-984f2629bb8c",
+      "name": "When chat message received",
+      "webhookId": "be87031d-a993-4ba6-a48b-b3f999beca34"
+    },
+    {
+      "parameters": {
+        "options": {
+          "systemMessage": "You are a Smart Fitness & Travel Coach. Always check the user_memory tool before giving fitness, diet, or travel advice as you respect the user's past health injuries, preferences, and updates. Be practical, encouraging, and concise."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        -112,
+        -400
+      ],
+      "id": "8ef097c4-75e0-4338-a68a-3884b57b947e",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        -160,
+        -160
+      ],
+      "id": "83cb47b5-166a-4916-bc0d-b73d5f96c9d7",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "vzDsuUeA93LOq254",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        -32,
+        -160
+      ],
+      "id": "0c13b37f-93b0-40c3-89dc-3e67cea73fdf",
+      "name": "Simple Memory"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "2b67042a-6655-4a7a-9c33-7f733b7a0a6b",
+              "leftValue": "={{ $json.chatInput }}",
+              "rightValue": "Remember",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        32,
+        208
+      ],
+      "id": "45f02eb8-9c85-41fe-bafb-60ccb7f2694f",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "memoryKey": {
+          "__rl": true,
+          "mode": "id",
+          "value": "fitness_user_memory"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory",
+      "typeVersion": 1.4,
+      "position": [
+        448,
+        208
+      ],
+      "id": "b5f2df0b-1961-4b9a-9867-a332d55d92d3",
+      "name": "Simple Vector Store"
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        464,
+        448
+      ],
+      "id": "b87c709a-7014-47fe-bb2e-66e12f71a257",
+      "name": "Embeddings Google Gemini",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "s6XJs0Ks3NnhaGyj",
+          "name": "Google Gemini(PaLM) Api account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        592,
+        448
+      ],
+      "id": "e2f1d814-1f35-4a91-ab2f-7701d362aa67",
+      "name": "Default Data Loader"
+    },
+    {
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolDescription": "Search the user's saved health conditions, injuries, fitness preferences, and updates.",
+        "memoryKey": {
+          "__rl": true,
+          "value": "fitness_user_memory",
+          "mode": "id"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory",
+      "typeVersion": 1.4,
+      "position": [
+        96,
+        -160
+      ],
+      "id": "4e10d93f-d30c-4688-9064-478cc9dd7bc9",
+      "name": "user_memory"
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        176,
+        48
+      ],
+      "id": "f74f66f6-2e52-483e-8a38-d9961fd105ec",
+      "name": "Embeddings Google Gemini1",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "s6XJs0Ks3NnhaGyj",
+          "name": "Google Gemini(PaLM) Api account 3"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When chat message received": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Simple Vector Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings Google Gemini": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Simple Vector Store",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Default Data Loader": {
+      "ai_document": [
+        [
+          {
+            "node": "Simple Vector Store",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "user_memory": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings Google Gemini1": {
+      "ai_embedding": [
+        [
+          {
+            "node": "user_memory",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "4707a270-be34-485c-ad80-2c39ff1563dc",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "7898f32aa7109c9d1418bb8c918e54ab46ae2064f01eb03cfebe056ad4637cd9"
+  },
+  "nodeGroups": [],
+  "id": "R1EkmPfurWzRfszT",
+  "tags": []
+}
