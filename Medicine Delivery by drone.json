@@ -1,0 +1,718 @@
+{
+  "name": "Medicine Delivery by drone",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "medicine-delivery",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "357c6d0d-b1b8-436e-8cfc-813cec3b1b98",
+      "name": "Delivery Request Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        -1184,
+        336
+      ],
+      "webhookId": "7edeaa6b-9178-4669-be7a-9941c6b8ed2e"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ [\"chennai\",\"coimbatore\",\"trichy\"].includes(String($json.body.city || \"\").trim().toLowerCase()) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7ab9b550-1d20-4810-a207-f358ac909051",
+      "name": "Guardrail: Supported City?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        -960,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "customer_name",
+              "type": "string",
+              "value": "={{ $json.body.customer_name }}"
+            },
+            {
+              "id": "a2",
+              "name": "medicine",
+              "type": "string",
+              "value": "={{ $json.body.medicine_name }}"
+            },
+            {
+              "id": "a3",
+              "name": "city",
+              "type": "string",
+              "value": "={{ String($json.body.city).trim().charAt(0).toUpperCase() + String($json.body.city).trim().slice(1).toLowerCase() }}"
+            },
+            {
+              "id": "a4",
+              "name": "delivery_location",
+              "type": "string",
+              "value": "={{ $json.body.delivery_location }}"
+            },
+            {
+              "id": "a5",
+              "name": "feedback",
+              "type": "string",
+              "value": "None - this is the first attempt."
+            },
+            {
+              "id": "a6",
+              "name": "previous_plan",
+              "type": "string",
+              "value": "None"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "677041f6-dd28-4d4f-868e-090caf858021",
+      "name": "Prepare Request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        -672,
+        16
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Plan a medicine delivery by drone.\nCustomer: {{ $json.customer_name }}\nMedicine: {{ $json.medicine }}\nCity: {{ $json.city }}\nDelivery location: {{ $json.delivery_location }}\n\nReviewer feedback on the previous plan: {{ $json.feedback }}\nPrevious plan: {{ $json.previous_plan }}",
+        "options": {
+          "systemMessage": "You are a drone delivery planner. Work step by step (think, use a tool, observe, repeat).\n1. Call check_distance with the city.\n2. Call check_weather with the city.\n3. Call get_available_drones with the city.\n4. Pick a drone with enough battery (at least 50%), and a range of at least 2.4 times the distance (round trip plus 20% reserve). If reviewer feedback exists, fix the problems it names.\n5. Finish with ONLY a JSON object (no extra text) with these keys:\n{\"selected_drone\": \"id\", \"distance_km\": number, \"wind_kmh\": number, \"weather\": \"text\", \"drone_range_km\": number, \"battery_pct\": number, \"estimated_minutes\": number, \"plan\": \"short delivery plan\"}",
+          "maxIterations": 8
+        }
+      },
+      "id": "90fc7cd9-322a-496e-a052-391b96f6acd2",
+      "name": "Delivery Planner Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        -272,
+        16
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "id",
+          "value": "gpt-5.4-mini"
+        },
+        "builtInTools": {},
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "8248691d-1917-4e88-a30f-77ec136cceae",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        -448,
+        240
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": null,
+          "name": "Gateway credits",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $(\"Prepare Request\").first().json.city }}",
+        "contextWindowLength": 10
+      },
+      "id": "6debaeaa-6db0-48d4-99f2-dd91492b795d",
+      "name": "Delivery Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        -320,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "description": "Returns the sample delivery distance in km from the city drone hub. Input: the city name.",
+        "jsCode": "const data = { chennai: 12, coimbatore: 9, trichy: 14 };\nconst city = String(query).toLowerCase();\nconst key = Object.keys(data).find(k => city.includes(k));\nreturn JSON.stringify({ city: query, distance_km: key ? data[key] : null, note: 'sample data' });"
+      },
+      "id": "d7f3cfae-9c5b-4452-ab5e-7c760ccee542",
+      "name": "check_distance",
+      "type": "@n8n/n8n-nodes-langchain.toolCode",
+      "typeVersion": 1.3,
+      "position": [
+        -192,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "description": "Returns sample current weather (wind speed in km/h, conditions) for a city. Input: the city name.",
+        "jsCode": "const data = {\n  chennai: { wind_kmh: 22, conditions: 'light rain' },\n  coimbatore: { wind_kmh: 10, conditions: 'clear' },\n  trichy: { wind_kmh: 14, conditions: 'partly cloudy' }\n};\nconst city = String(query).toLowerCase();\nconst key = Object.keys(data).find(k => city.includes(k));\nreturn JSON.stringify({ city: query, weather: key ? data[key] : null, note: 'sample data' });"
+      },
+      "id": "b50a76fb-ddf0-4d91-9617-7109db654747",
+      "name": "check_weather",
+      "type": "@n8n/n8n-nodes-langchain.toolCode",
+      "typeVersion": 1.3,
+      "position": [
+        -64,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "description": "Returns the sample list of available drones for a city, with range, payload and battery. Input: the city name.",
+        "jsCode": "const hub = { chennai: 'CHN', coimbatore: 'CBE', trichy: 'TRY' };\nconst city = String(query).toLowerCase();\nconst key = Object.keys(hub).find(k => city.includes(k));\nif (!key) return JSON.stringify({ drones: [] });\nconst code = hub[key];\nreturn JSON.stringify({ city: query, drones: [\n  { id: code + '-SKY-1', range_km: 15, max_payload_kg: 2, battery_pct: 90 },\n  { id: code + '-AIR-2', range_km: 40, max_payload_kg: 5, battery_pct: 85 },\n  { id: code + '-AIR-3', range_km: 40, max_payload_kg: 5, battery_pct: 35 }\n], note: 'sample data' });"
+      },
+      "id": "5021f5bc-cb6b-4e11-9a0f-12bae68b3e15",
+      "name": "get_available_drones",
+      "type": "@n8n/n8n-nodes-langchain.toolCode",
+      "typeVersion": 1.3,
+      "position": [
+        64,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Returns verdict SAFE or UNSAFE for the plan made by the agent.\nconst req = $('Prepare Request').first().json;\nconst attempt = $runIndex + 1;\nconst raw = String($input.first().json.output || '');\nlet plan = null;\nconst start = raw.indexOf('{');\nconst end = raw.lastIndexOf('}');\ntry { plan = JSON.parse(raw.slice(start, end + 1)); } catch (e) { plan = null; }\n\nconst problems = [];\nlet risk = 'LOW';\nif (!plan) {\n  problems.push('The plan was not valid JSON.');\n} else {\n  const wind = Number(plan.wind_kmh);\n  const dist = Number(plan.distance_km);\n  const range = Number(plan.drone_range_km);\n  const battery = Number(plan.battery_pct);\n  if (!plan.selected_drone) problems.push('No drone was selected.');\n  if ([wind, dist, range, battery].some(n => isNaN(n))) problems.push('Missing numbers (wind, distance, range or battery).');\n  else {\n    if (wind > 35) problems.push('Wind ' + wind + ' km/h is above the 35 km/h limit.');\n    if (battery < 50) problems.push('Battery ' + battery + '% is below 50%.');\n    if (range < dist * 2.4) problems.push('Drone range ' + range + ' km is too short for a ' + dist + ' km round trip with reserve (needs ' + (dist * 2.4).toFixed(1) + ' km).');\n    if (wind >= 20 || dist >= 13) risk = 'HIGH';\n  }\n}\nconst verdict = problems.length === 0 ? 'SAFE' : 'UNSAFE';\nreturn [{ json: {\n  customer_name: req.customer_name,\n  medicine: req.medicine,\n  city: req.city,\n  delivery_location: req.delivery_location,\n  selected_drone: plan && plan.selected_drone ? plan.selected_drone : 'None',\n  plan: plan,\n  verdict: verdict,\n  reason: problems.join(' '),\n  risk_level: risk,\n  attempt: attempt\n} }];"
+      },
+      "id": "75f2990a-e74e-47a3-ac1f-a7a88e06100d",
+      "name": "Critic: Safety Check",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        272,
+        -64
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.verdict }}",
+              "rightValue": "SAFE",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c2858d07-d7a7-466d-8c63-86cda1e15de1",
+      "name": "Is Plan SAFE?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        496,
+        -64
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.risk_level }}",
+              "rightValue": "HIGH",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "204932cc-6dbb-4dfd-8cef-8daea793080b",
+      "name": "High Risk?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        720,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { customer_name: $json.customer_name, medicine: $json.medicine, city: $json.city, selected_drone: $json.selected_drone, delivery_status: \"PENDING MANAGER APPROVAL (high risk)\", approve_url: $execution.resumeUrl + \"?decision=approve\", reject_url: $execution.resumeUrl + \"?decision=reject\" } }}",
+        "options": {}
+      },
+      "id": "46c5ea7c-19df-44ee-8546-753e51e9a56c",
+      "name": "Respond: Waiting for Manager",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        944,
+        -256
+      ]
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "responseMode": "lastNode",
+        "responseData": "noData",
+        "options": {}
+      },
+      "id": "1727f50b-f536-4c2b-b6a0-380a79009d2e",
+      "name": "Wait for Manager Approval",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.3,
+      "position": [
+        1168,
+        -256
+      ],
+      "webhookId": "d6292890-4513-45a7-a076-67c113a9e587"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c1",
+              "name": "customer_name",
+              "type": "string",
+              "value": "={{ $(\"Critic: Safety Check\").first().json.customer_name }}"
+            },
+            {
+              "id": "c2",
+              "name": "medicine",
+              "type": "string",
+              "value": "={{ $(\"Critic: Safety Check\").first().json.medicine }}"
+            },
+            {
+              "id": "c3",
+              "name": "city",
+              "type": "string",
+              "value": "={{ $(\"Critic: Safety Check\").first().json.city }}"
+            },
+            {
+              "id": "c4",
+              "name": "selected_drone",
+              "type": "string",
+              "value": "={{ $(\"Critic: Safety Check\").first().json.selected_drone }}"
+            },
+            {
+              "id": "c5",
+              "name": "delivery_status",
+              "type": "string",
+              "value": "={{ $json.query.decision === \"approve\" ? \"APPROVED by manager - drone dispatched\" : \"REJECTED by manager - not dispatched\" }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "08df71ae-8509-499c-aae3-f110843e021c",
+      "name": "Final Status After Approval",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1392,
+        -256
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { customer_name: $json.customer_name, medicine: $json.medicine, city: $json.city, selected_drone: $json.selected_drone, delivery_status: \"APPROVED - drone dispatched (low risk, \" + $json.attempt + \" planning attempt(s))\" } }}",
+        "options": {}
+      },
+      "id": "d52bffde-9879-47ea-8344-bcab2dee8bb0",
+      "name": "Final Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        944,
+        -64
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.attempt }}",
+              "rightValue": 3,
+              "operator": {
+                "type": "number",
+                "operation": "lt"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "53503b41-e9aa-4665-a9fa-7aa42cd20c26",
+      "name": "Attempts Left? (max 3)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        720,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b1",
+              "name": "customer_name",
+              "type": "string",
+              "value": "={{ $json.customer_name }}"
+            },
+            {
+              "id": "b2",
+              "name": "medicine",
+              "type": "string",
+              "value": "={{ $json.medicine }}"
+            },
+            {
+              "id": "b3",
+              "name": "city",
+              "type": "string",
+              "value": "={{ $json.city }}"
+            },
+            {
+              "id": "b4",
+              "name": "delivery_location",
+              "type": "string",
+              "value": "={{ $json.delivery_location }}"
+            },
+            {
+              "id": "b5",
+              "name": "feedback",
+              "type": "string",
+              "value": "={{ \"UNSAFE: \" + $json.reason }}"
+            },
+            {
+              "id": "b6",
+              "name": "previous_plan",
+              "type": "string",
+              "value": "={{ JSON.stringify($json.plan) }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "8be9ec87-f4cb-4989-8922-743c471669f5",
+      "name": "Prepare Retry",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        944,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { customer_name: $json.customer_name, medicine: $json.medicine, city: $json.city, selected_drone: $json.selected_drone, delivery_status: \"CANCELLED - no safe plan after 3 attempts\", reason: $json.reason } }}",
+        "options": {}
+      },
+      "id": "ebd53e1d-6604-4a9a-b243-3ee02ec8fda8",
+      "name": "Respond: Unsafe After 3 Attempts",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        944,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { customer_name: $json.body.customer_name, medicine: $json.body.medicine_name, city: $json.body.city, selected_drone: \"None\", delivery_status: \"REJECTED - we only deliver to Chennai, Coimbatore and Trichy\" } }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "031f997c-0e9f-4b55-80ac-5f5ece9566a0",
+      "name": "Reject Unsupported City",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        352,
+        624
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Delivery Request Webhook": {
+      "main": [
+        [
+          {
+            "node": "Guardrail: Supported City?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardrail: Supported City?": {
+      "main": [
+        [
+          {
+            "node": "Prepare Request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject Unsupported City",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Request": {
+      "main": [
+        [
+          {
+            "node": "Delivery Planner Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delivery Planner Agent": {
+      "main": [
+        [
+          {
+            "node": "Critic: Safety Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Delivery Planner Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delivery Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "Delivery Planner Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "check_distance": {
+      "ai_tool": [
+        [
+          {
+            "node": "Delivery Planner Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "check_weather": {
+      "ai_tool": [
+        [
+          {
+            "node": "Delivery Planner Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "get_available_drones": {
+      "ai_tool": [
+        [
+          {
+            "node": "Delivery Planner Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Critic: Safety Check": {
+      "main": [
+        [
+          {
+            "node": "Is Plan SAFE?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Plan SAFE?": {
+      "main": [
+        [
+          {
+            "node": "High Risk?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Attempts Left? (max 3)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "High Risk?": {
+      "main": [
+        [
+          {
+            "node": "Respond: Waiting for Manager",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Final Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond: Waiting for Manager": {
+      "main": [
+        [
+          {
+            "node": "Wait for Manager Approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for Manager Approval": {
+      "main": [
+        [
+          {
+            "node": "Final Status After Approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attempts Left? (max 3)": {
+      "main": [
+        [
+          {
+            "node": "Prepare Retry",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond: Unsafe After 3 Attempts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Retry": {
+      "main": [
+        [
+          {
+            "node": "Delivery Planner Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "8375a2ad-a38b-44a4-a44f-1e02f2824dd2",
+  "meta": {
+    "instanceId": "7898f32aa7109c9d1418bb8c918e54ab46ae2064f01eb03cfebe056ad4637cd9"
+  },
+  "nodeGroups": [],
+  "id": "ynMOtfqryOAhyoxD",
+  "tags": []
+}

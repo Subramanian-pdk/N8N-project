@@ -1,0 +1,199 @@
+{
+  "name": "ROCKET LAUNCH - Multi Agent",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "02e714ce-5138-4f7d-9b8d-244aa1f41a56",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Simulated rocket sensor data (no real hardware involved)\nreturn [{\n  json: {\n    mission_id: 'ROCKET-001',\n    temperature: 95,\n    pressure: 110,\n    vibration: 8.5,\n    fuel_level: 75,\n    altitude: 12000,\n    timestamp: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "90972384-8eb6-4248-9adf-43e3c6801455",
+      "name": "Rocket Sensor Simulator",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -416,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Sensor Monitoring Agent: validate readings and compare with thresholds\nconst input = $input.first().json || {};\n\n// Configurable demonstration thresholds\nconst thresholds = {\n  temperature: { limit: 100, type: 'above' },\n  pressure: { limit: 120, type: 'above' },\n  vibration: { limit: 5, type: 'above' },\n  fuel_level: { limit: 30, type: 'below' }\n};\n\nconst readings = {\n  temperature: input.temperature,\n  pressure: input.pressure,\n  vibration: input.vibration,\n  fuel_level: input.fuel_level,\n  altitude: input.altitude\n};\n\nconst sensorStatus = {};\nconst anomalies = [];\nconst invalidSensors = [];\n\nfor (const name of Object.keys(thresholds)) {\n  const value = readings[name];\n  const rule = thresholds[name];\n  if (typeof value !== 'number' || !Number.isFinite(value)) {\n    sensorStatus[name] = 'INVALID';\n    invalidSensors.push(name);\n    continue;\n  }\n  const abnormal = rule.type === 'above' ? value > rule.limit : value < rule.limit;\n  sensorStatus[name] = abnormal ? 'ABNORMAL' : 'NORMAL';\n  if (abnormal) {\n    anomalies.push({\n      sensor: name,\n      value: value,\n      threshold: rule.limit,\n      condition: rule.type,\n      message: name + ' reading ' + value + ' is ' + rule.type + ' threshold ' + rule.limit\n    });\n  }\n}\n\nif (typeof readings.altitude !== 'number' || !Number.isFinite(readings.altitude)) {\n  sensorStatus.altitude = 'INVALID';\n  invalidSensors.push('altitude');\n} else {\n  sensorStatus.altitude = 'NORMAL';\n}\n\nconst anomalyDetected = anomalies.length > 0;\n\nreturn [{\n  json: {\n    ...input,\n    sensor_monitoring: {\n      agent: 'Sensor Monitoring Agent',\n      readings: readings,\n      thresholds: thresholds,\n      sensor_status: sensorStatus,\n      invalid_sensors: invalidSensors,\n      anomalies: anomalies,\n      anomaly_detected: anomalyDetected,\n      overall_sensor_status: anomalyDetected || invalidSensors.length > 0 ? 'ABNORMAL' : 'NORMAL'\n    }\n  }\n}];"
+      },
+      "id": "abee7cb7-5aa4-4f55-b751-3778477ef36d",
+      "name": "Sensor Monitoring Agent",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -128,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Fault Detection Agent: analyse anomalies, list POSSIBLE causes, estimate risk\nconst input = $input.first().json || {};\nconst monitoring = input.sensor_monitoring || {};\nconst anomalies = Array.isArray(monitoring.anomalies) ? monitoring.anomalies : [];\nconst invalidSensors = Array.isArray(monitoring.invalid_sensors) ? monitoring.invalid_sensors : [];\n\n// Possible (unconfirmed) causes for each sensor\nconst causeMap = {\n  temperature: { fault: 'Possible overheating', causes: ['Possible cooling system issue', 'Possible engine overload', 'Possible sensor drift'] },\n  pressure: { fault: 'Possible abnormal pressure', causes: ['Possible fuel line blockage', 'Possible valve malfunction', 'Possible tank pressurisation issue'] },\n  vibration: { fault: 'Possible excessive vibration', causes: ['Possible engine imbalance', 'Possible loose structural component', 'Possible turbopump irregularity'] },\n  fuel_level: { fault: 'Possible low fuel', causes: ['Possible fuel leak', 'Possible higher than planned consumption', 'Possible fuel gauge error'] }\n};\n\n// Critical limits (demonstration values)\nconst criticalLimits = {\n  temperature: { limit: 120, type: 'above' },\n  pressure: { limit: 140, type: 'above' },\n  vibration: { limit: 10, type: 'above' },\n  fuel_level: { limit: 15, type: 'below' }\n};\n\nlet criticalCount = 0;\nlet significantCount = 0;\nconst possibleFaults = [];\nconst possibleCauses = [];\n\nfor (const a of anomalies) {\n  const crit = criticalLimits[a.sensor];\n  if (crit && Number.isFinite(a.value)) {\n    const isCritical = crit.type === 'above' ? a.value >= crit.limit : a.value <= crit.limit;\n    if (isCritical) criticalCount += 1;\n  }\n  // Significant = at least 50% beyond the normal threshold\n  if (Number.isFinite(a.value) && Number.isFinite(a.threshold) && a.threshold !== 0) {\n    const deviation = Math.abs(a.value - a.threshold) / Math.abs(a.threshold);\n    if (deviation >= 0.5) significantCount += 1;\n  }\n  const info = causeMap[a.sensor];\n  if (info) {\n    possibleFaults.push(info.fault);\n    for (const c of info.causes) possibleCauses.push(c);\n  }\n}\n\nlet riskLevel = 'LOW';\nif (criticalCount > 0) riskLevel = 'CRITICAL';\nelse if (significantCount > 0 || anomalies.length >= 2) riskLevel = 'HIGH';\nelse if (anomalies.length === 1) riskLevel = 'MEDIUM';\n\nconst possibleFault = possibleFaults.length > 0 ? possibleFaults.join('; ') : 'No fault indicated';\n\nlet analysis;\nif (anomalies.length === 0) {\n  analysis = 'No anomalies detected. All validated sensors are within demonstration thresholds.';\n} else {\n  analysis = anomalies.length + ' abnormal reading(s) detected (' +\n    anomalies.map(function (a) { return a.sensor; }).join(', ') +\n    '). Risk estimated as ' + riskLevel + '. These are possible causes only and are NOT confirmed failures; engineering review is needed.';\n}\nif (invalidSensors.length > 0) {\n  analysis += ' Missing or invalid sensor data: ' + invalidSensors.join(', ') + '.';\n}\n\nreturn [{\n  json: {\n    ...input,\n    fault_detection: {\n      agent: 'Fault Detection Agent',\n      possible_fault: possibleFault,\n      possible_causes: possibleCauses,\n      risk_level: riskLevel,\n      critical_anomaly_count: criticalCount,\n      significant_anomaly_count: significantCount,\n      fault_analysis: analysis,\n      causes_confirmed: false\n    }\n  }\n}];"
+      },
+      "id": "a6a21501-a863-40fb-9475-c4cd021763ec",
+      "name": "Fault Detection Agent",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        96,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Mission Analysis Agent: assess mission health and deployment readiness\nconst input = $input.first().json || {};\nconst monitoring = input.sensor_monitoring || {};\nconst fault = input.fault_detection || {};\nconst risk = fault.risk_level || 'LOW';\nconst invalidSensors = Array.isArray(monitoring.invalid_sensors) ? monitoring.invalid_sensors : [];\nconst anomalyCount = Array.isArray(monitoring.anomalies) ? monitoring.anomalies.length : 0;\n\nconst statusMap = { LOW: 'NOMINAL', MEDIUM: 'CAUTION', HIGH: 'AT_RISK', CRITICAL: 'CRITICAL' };\nconst healthMap = { LOW: 'HEALTHY', MEDIUM: 'DEGRADED_MINOR', HIGH: 'DEGRADED', CRITICAL: 'CRITICAL' };\n\nlet missionStatus = statusMap[risk] || 'UNKNOWN';\nlet rocketHealth = healthMap[risk] || 'UNKNOWN';\n\nlet readiness = 'NOT_CONFIRMED';\nif (risk === 'CRITICAL') readiness = 'CRITICAL_REVIEW_REQUIRED';\nelse if (risk === 'LOW' && invalidSensors.length === 0) readiness = 'READY_FOR_HUMAN_REVIEW';\n\nif (risk === 'LOW' && invalidSensors.length > 0) {\n  missionStatus = 'CAUTION';\n  rocketHealth = 'UNKNOWN';\n}\n\nlet reason = 'Risk level ' + risk + ' with ' + anomalyCount + ' abnormal sensor(s). ';\nif (invalidSensors.length > 0) reason += 'Invalid/missing data: ' + invalidSensors.join(', ') + '. ';\nif (readiness === 'READY_FOR_HUMAN_REVIEW') reason += 'Sensors look normal; readiness may be reviewed by an authorized human.';\nelse if (readiness === 'CRITICAL_REVIEW_REQUIRED') reason += 'Critical readings require immediate authorized human review.';\nelse reason += 'Satellite deployment readiness cannot be confirmed.';\n\nreturn [{\n  json: {\n    ...input,\n    mission_analysis: {\n      agent: 'Mission Analysis Agent',\n      mission_status: missionStatus,\n      rocket_health: rocketHealth,\n      deployment_readiness: readiness,\n      reason: reason\n    }\n  }\n}];"
+      },
+      "id": "7610f700-b012-49ea-93c9-3aced75fd476",
+      "name": "Mission Analysis Agent",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        320,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Decision-Making Agent: final recommendation (never authorizes separation)\nconst input = $input.first().json || {};\nconst fault = input.fault_detection || {};\nconst mission = input.mission_analysis || {};\nconst risk = fault.risk_level || 'LOW';\nconst readiness = mission.deployment_readiness || 'NOT_CONFIRMED';\n\nlet recommendation = 'CONTINUE_MONITORING';\nif (risk === 'CRITICAL') recommendation = 'ESCALATE_CRITICAL_ALERT';\nelse if (risk === 'HIGH') recommendation = 'REQUEST_MISSION_REVIEW';\nelse if (risk === 'MEDIUM') recommendation = 'INCREASE_MONITORING';\nelse if (readiness === 'NOT_CONFIRMED') recommendation = 'DEPLOYMENT_NOT_CONFIRMED';\n\nconst explanation = 'Risk ' + risk + ', mission status ' + (mission.mission_status || 'UNKNOWN') +\n  ', deployment readiness ' + readiness + ' => ' + recommendation +\n  '. Authorized human review is required; satellite separation is NOT authorized by this system.';\n\nreturn [{\n  json: {\n    ...input,\n    decision: {\n      agent: 'Decision-Making Agent',\n      risk_level: risk,\n      recommendation: recommendation,\n      explanation: explanation,\n      human_approval_required: true,\n      satellite_separation_authorized: false\n    }\n  }\n}];"
+      },
+      "id": "a1bc1718-f502-45af-8e6d-d5ee7e0fe7df",
+      "name": "Decision-Making Agent",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        544,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Orchestrator Agent: combine all agent outputs into one structured report\nconst input = $input.first().json || {};\nconst monitoring = input.sensor_monitoring || {};\nconst fault = input.fault_detection || {};\nconst mission = input.mission_analysis || {};\nconst decision = input.decision || {};\n\nconst agentsCompleted = [];\nif (input.sensor_monitoring) agentsCompleted.push('Sensor Monitoring Agent');\nif (input.fault_detection) agentsCompleted.push('Fault Detection Agent');\nif (input.mission_analysis) agentsCompleted.push('Mission Analysis Agent');\nif (input.decision) agentsCompleted.push('Decision-Making Agent');\n\nreturn [{\n  json: {\n    ...input,\n    mission_report: {\n      orchestrator: 'Orchestrator Agent',\n      mission_id: input.mission_id || 'UNKNOWN',\n      timestamp: input.timestamp || new Date().toISOString(),\n      agents_completed: agentsCompleted,\n      sensor_readings: monitoring.readings || {},\n      sensor_status: monitoring.sensor_status || {},\n      overall_sensor_status: monitoring.overall_sensor_status || 'UNKNOWN',\n      anomalies: monitoring.anomalies || [],\n      anomaly_detected: monitoring.anomaly_detected === true,\n      possible_fault: fault.possible_fault || 'Unknown',\n      possible_causes: fault.possible_causes || [],\n      fault_analysis: fault.fault_analysis || '',\n      risk_level: fault.risk_level || 'UNKNOWN',\n      mission_status: mission.mission_status || 'UNKNOWN',\n      rocket_health: mission.rocket_health || 'UNKNOWN',\n      mission_assessment_reason: mission.reason || '',\n      final_recommendation: decision.recommendation || 'UNKNOWN',\n      recommendation_explanation: decision.explanation || '',\n      satellite_deployment_readiness: mission.deployment_readiness || 'NOT_CONFIRMED',\n      human_approval_required: true,\n      satellite_separation_authorized: false\n    }\n  }\n}];"
+      },
+      "id": "b129bb88-1142-400b-ac72-3ffa563e630c",
+      "name": "Orchestrator Agent",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        768,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Final Mission Report: clean, readable JSON (simulation only)\nconst input = $input.first().json || {};\nconst r = input.mission_report || {};\n\nreturn [{\n  json: {\n    project: 'Rocket Launch Multi-Agent AI Monitoring',\n    mission_id: r.mission_id || 'UNKNOWN',\n    timestamp: r.timestamp || new Date().toISOString(),\n    rocket_status: r.mission_status || 'UNKNOWN',\n    sensor_status: r.overall_sensor_status || 'UNKNOWN',\n    fault_analysis: r.possible_fault || 'Unknown',\n    mission_status: r.mission_status || 'UNKNOWN',\n    risk_level: r.risk_level || 'UNKNOWN',\n    decision: r.final_recommendation || 'UNKNOWN',\n    satellite_deployment: r.satellite_deployment_readiness || 'NOT_CONFIRMED',\n    human_approval_required: true,\n    satellite_separation_authorized: false,\n    details: {\n      sensor_readings: r.sensor_readings || {},\n      anomalies: r.anomalies || [],\n      possible_causes: r.possible_causes || [],\n      explanation: r.recommendation_explanation || '',\n      agents_completed: r.agents_completed || []\n    },\n    note: 'Simulated data only. No real hardware is controlled and satellite separation is never triggered automatically.'\n  }\n}];"
+      },
+      "id": "d6b67a02-46ce-4299-b7cd-0ac4a3fa6774",
+      "name": "Final Mission Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        80
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Rocket Sensor Simulator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rocket Sensor Simulator": {
+      "main": [
+        [
+          {
+            "node": "Sensor Monitoring Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sensor Monitoring Agent": {
+      "main": [
+        [
+          {
+            "node": "Fault Detection Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fault Detection Agent": {
+      "main": [
+        [
+          {
+            "node": "Mission Analysis Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mission Analysis Agent": {
+      "main": [
+        [
+          {
+            "node": "Decision-Making Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decision-Making Agent": {
+      "main": [
+        [
+          {
+            "node": "Orchestrator Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Orchestrator Agent": {
+      "main": [
+        [
+          {
+            "node": "Final Mission Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "ae87e60f-c32e-473c-9181-19182e0ffc6c",
+  "meta": {
+    "instanceId": "7898f32aa7109c9d1418bb8c918e54ab46ae2064f01eb03cfebe056ad4637cd9"
+  },
+  "nodeGroups": [],
+  "id": "yzHQ7sz6MtlVBIQC",
+  "tags": []
+}
